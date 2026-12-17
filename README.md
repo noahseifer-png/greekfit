@@ -1,6 +1,6 @@
-# GreekFit
+# GreekFitUMD
 
-Wellness challenges for fraternities and sororities: log workouts, steps, sleep and water, compete house vs house, and use Safe Night to pace yourself and get home safe. Class prototype for BMIN305, built with the help of Claude (AI).
+Wellness challenges for fraternities and sororities: log workouts, steps, sleep and water, compete house vs house, and use Safe Night to check in with a buddy and get home safe. Class prototype for BMIN305, built with the help of Claude (AI).
 
 ## Put it online with GitHub Pages (about 10 minutes, free)
 

@@ -232,9 +232,10 @@ input:focus, select:focus { border-color: var(--accent); }
 /* Onboarding */
 .onboard { padding: calc(var(--safe-top) + 40px) 22px 40px; max-width: 480px; margin: 0 auto; }
 .logo {
-  width: 72px; height: 72px; border-radius: 20px; background: var(--accent); color: var(--accent-ink);
-  display: grid; place-items: center; font-weight: 900; font-size: 30px; letter-spacing: -1px; margin-bottom: 18px;
+  width: 72px; height: 72px; border-radius: 20px; background: #E21833; color: #fff;
+  display: grid; place-items: center; align-content: center; font-weight: 900; font-size: 28px; letter-spacing: -1px; line-height: 1; margin-bottom: 18px;
 }
+.logo small { display: block; font-size: 11px; letter-spacing: 1px; color: #FFD200; margin-top: 3px; }
 .onboard h1 { font-size: 34px; margin: 0 0 6px; letter-spacing: -0.8px; }
 .onboard p.lead { color: var(--muted); margin: 0 0 26px; }
 .check { display: flex; gap: 10px; align-items: center; margin: 6px 0 20px; color: var(--muted); font-size: 14px; }

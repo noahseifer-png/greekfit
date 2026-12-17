@@ -1,6 +1,6 @@
 {
-  "name": "GreekFit",
-  "short_name": "GreekFit",
+  "name": "GreekFitUMD",
+  "short_name": "GreekFitUMD",
   "description": "Wellness challenges for fraternity and sorority chapters.",
   "start_url": "./",
   "scope": "./",

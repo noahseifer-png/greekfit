@@ -1,6 +1,6 @@
 'use strict';
 
-/* GreekFit: wellness challenges for Greek life chapters.
+/* GreekFitUMD: wellness challenges for Greek life chapters.
    Class prototype for BMIN305. All leaderboard data for other chapters and
    brothers is generated demo data; only what you log is real, and it is
    stored on this device (localStorage). */
@@ -86,7 +86,7 @@ function defaultState() {
   return {
     profile: null,
     logs: [],
-    safe: { active: false, startedAt: null, drinks: [], waters: [] },
+    safe: { active: false, startedAt: null, checkins: [], waters: [] },
     buddy: { name: '', phone: '' },
     safeHistory: [],
     hideInstall: false,
@@ -100,6 +100,7 @@ function load() {
   return defaultState();
 }
 let state = load();
+if (!Array.isArray(state.safe.checkins)) { state.safe.checkins = []; delete state.safe.drinks; }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
 let tab = 'home';
@@ -201,7 +202,7 @@ function render() {
     home: [`Hey, ${esc(state.profile.name)}`, `${esc(myChapter().name)} · week of ${startOfWeek().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`],
     log: ['Log', 'Every entry earns points for your house'],
     compete: ['Compete', 'Ranked by average points per member'],
-    safe: ['Safe Night', 'Pace yourself, look out for each other'],
+    safe: ['Safe Night', 'Stick together, get home safe'],
     chapter: ['Chapter', 'Wellness chair view · anonymous data only'],
   };
   const [t, s] = titles[tab];
@@ -231,7 +232,7 @@ function installBanner() {
   const how = ios
     ? 'Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.'
     : (deferredInstall ? '<button class="chip green" data-action="install">Install app</button>' : 'Open your browser menu and choose <b>Install app</b> or <b>Add to Home Screen</b>.');
-  return `<div class="banner"><div><b>Get GreekFit on your phone.</b> ${how}</div><button class="x" data-action="hide-install" aria-label="Dismiss">×</button></div>`;
+  return `<div class="banner"><div><b>Get GreekFitUMD on your phone.</b> ${how}</div><button class="x" data-action="hide-install" aria-label="Dismiss">×</button></div>`;
 }
 
 function challenges() {
@@ -278,7 +279,7 @@ function viewHome() {
       </div>`).join('')}
 
     <div class="card" style="border-color:rgba(245,196,81,.4)">
-      <div class="row"><div><h2>Going out tonight?</h2><div class="small muted">Start Safe Night to track your pace and get home safe.</div></div></div>
+      <div class="row"><div><h2>Going out tonight?</h2><div class="small muted">Start Safe Night to check in with your buddy and get home safe.</div></div></div>
       <button class="btn gold" style="margin-top:12px" data-tab="safe">Open Safe Night</button>
     </div>
     <p class="disclaimer">Student class prototype (BMIN305). Leaderboards use demo data. Not affiliated with or endorsed by any chapter, national organization or UMD.</p>`;
@@ -338,13 +339,19 @@ function viewCompete() {
         <span class="pts">${fmt(b.pts, 1)}</span></li>`).join('')}</ul></div>`;
 }
 
-function paceStatus() {
+// Safe Night status: based on how long since the last buddy check-in.
+function checkinStatus() {
   const s = state.safe;
-  const hours = Math.max(1, (Date.now() - new Date(s.startedAt).getTime()) / 36e5);
-  const d = s.drinks.length, w = s.waters.length;
-  if (d <= hours && w >= d - 1) return { cls: 'green', title: 'Good pace', msg: 'About one drink an hour with water in between. Keep it there.' };
-  if (d <= hours * 2 && w >= d - 2) return { cls: 'yellow', title: 'Slow it down', msg: 'You are getting ahead of yourself. Have a water before the next one.' };
-  return { cls: 'red', title: 'Time for water', msg: 'Pause the drinks, have water and food, and stay with your people.' };
+  const last = s.checkins.length ? s.checkins[s.checkins.length - 1] : s.startedAt;
+  const since = Math.round((Date.now() - new Date(last).getTime()) / 6e4);
+  const buddy = esc(state.buddy.name || 'your buddy');
+  if (since < 45) return { cls: 'green', since, title: 'All good', msg: `Checked in ${since === 0 ? 'just now' : `${since} min ago`}. Stick with your group.` };
+  if (since < 75) return { cls: 'yellow', since, title: 'Check-in due', msg: `It has been ${since} min. Send ${buddy} a quick "I'm good".` };
+  return { cls: 'red', since, title: 'Overdue check-in', msg: `No check-in for ${since} min. Text ${buddy} and find your people.` };
+}
+
+function smsBuddy(message) {
+  window.location.href = `sms:${state.buddy.phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(message)}`;
 }
 
 function viewSafe() {
@@ -353,40 +360,40 @@ function viewSafe() {
     <div class="section-title">Get help fast</div>
     <div class="card" style="padding:4px 14px"><ul class="list res">${RESOURCES.map((r) => `
       <li><a href="tel:${r.tel}"><span><div class="name">${r.name}</div><div class="tiny muted">${r.detail}</div></span><span>Call</span></a></li>`).join('')}</ul></div>
-    <p class="small muted" style="margin:0 4px">Calling for help for a friend is always the right move. Check your school's medical amnesty policy.</p>`;
+    <p class="small muted" style="margin:0 4px">Calling for help for a friend is always the right move.</p>`;
   if (!s.active) {
     const last = state.safeHistory.slice(-1)[0];
     return `
       <div class="card">
         <h2>Start a Safe Night</h2>
-        <p class="small muted" style="margin:4px 0 14px">Track drinks and water, get pace check-ins, and text your buddy when you head home. Your chapter only ever sees anonymous totals.</p>
+        <p class="small muted" style="margin:4px 0 14px">Pick a buddy, check in through the night, stay hydrated, and text your buddy when you head home. Your chapter only ever sees anonymous totals.</p>
         <label class="field"><span>Buddy for tonight</span><input type="text" id="buddy-name" placeholder="Name" value="${esc(state.buddy.name)}"></label>
         <label class="field"><span>Buddy's phone</span><input type="tel" id="buddy-phone" placeholder="(555) 555-5555" value="${esc(state.buddy.phone)}"></label>
         <button class="btn" data-action="safe-start">Start Safe Night</button>
       </div>
-      ${last ? `<div class="card"><div class="small muted">Last Safe Night</div><div class="row" style="margin-top:6px"><span>${new Date(last.start).toLocaleDateString(undefined, { weekday: 'long' })} · ${last.drinks} drinks, ${last.waters} waters</span><span class="chip ${last.cls === 'green' ? 'green' : last.cls === 'yellow' ? 'gold' : 'red'}">${last.cls === 'green' ? 'Good pace' : 'Check in'}</span></div></div>` : ''}
+      ${last ? `<div class="card"><div class="small muted">Last Safe Night</div><div class="row" style="margin-top:6px"><span>${new Date(last.start).toLocaleDateString(undefined, { weekday: 'long' })} · ${last.checkins ?? 0} check-ins, ${last.waters} waters</span><span class="chip green">Home safe</span></div></div>` : ''}
       ${resources}`;
   }
-  const p = paceStatus();
+  const c = checkinStatus();
   const mins = Math.round((Date.now() - new Date(s.startedAt).getTime()) / 6e4);
   const lastWater = s.waters.length ? new Date(s.waters[s.waters.length - 1]) : new Date(s.startedAt);
   const nextWater = Math.max(0, 45 - Math.round((Date.now() - lastWater.getTime()) / 6e4));
   return `
-    <div class="pace ${p.cls}">
-      <div class="small muted">Out for ${Math.floor(mins / 60)}h ${mins % 60}m</div>
-      <div class="big">${p.title}</div>
-      <div class="small">${p.msg}</div>
+    <div class="pace ${c.cls}">
+      <div class="small muted">Out for ${Math.floor(mins / 60)}h ${mins % 60}m · buddy: ${esc(state.buddy.name || 'not set')}</div>
+      <div class="big">${c.title}</div>
+      <div class="small">${c.msg}</div>
     </div>
     <div class="counter">
-      <div class="stat"><div class="v">${s.drinks.length}</div><div class="k">drinks</div></div>
+      <div class="stat"><div class="v">${s.checkins.length}</div><div class="k">check-ins</div></div>
       <div class="stat"><div class="v">${s.waters.length}</div><div class="k">waters</div></div>
     </div>
     <div class="btn-row">
-      <button class="btn secondary" data-action="safe-drink">+ Drink</button>
+      <button class="btn secondary" data-action="safe-checkin">I'm good: check in</button>
       <button class="btn" data-action="safe-water">+ Water</button>
     </div>
     <div class="card" style="margin-top:14px">
-      <div class="row"><span>Next water check-in</span><span class="chip ${nextWater === 0 ? 'gold' : 'green'}">${nextWater === 0 ? 'Now' : `${nextWater} min`}</span></div>
+      <div class="row"><span>Next water reminder</span><span class="chip ${nextWater === 0 ? 'gold' : 'green'}">${nextWater === 0 ? 'Now' : `${nextWater} min`}</span></div>
     </div>
     <button class="btn gold" data-action="safe-home">I'm heading home: text ${esc(state.buddy.name || 'my buddy')}</button>
     <button class="btn secondary" data-action="safe-end">Made it home, end Safe Night</button>
@@ -416,7 +423,7 @@ function viewChapter() {
   const safeNights = Array.from({ length: weeks }, (_, i) => Math.round(6 + i * 3.2 + r() * 5));
   safeNights[weeks - 1] += state.safeHistory.filter((h) => inThisWeek(h.start)).length;
   const labels = Array.from({ length: weeks }, (_, i) => (i === weeks - 1 ? 'Now' : `W${i + 1}`));
-  const greenRate = Math.round(71 + r() * 12);
+  const greenRate = Math.round(84 + r() * 10);
   const avgSleep = (6.3 + r() * 0.8).toFixed(1);
   const workouts = (2.4 + r() * 1.2).toFixed(1);
   const active = Math.round((participation[weeks - 1] / 100) * ch.members);
@@ -426,7 +433,7 @@ function viewChapter() {
       <div class="stat"><div class="v">${participation[weeks - 1]}%</div><div class="k">participation</div></div>
       <div class="stat"><div class="v">${avgSleep}<span class="small muted"> hrs</span></div><div class="k">avg sleep</div></div>
       <div class="stat"><div class="v">${workouts}</div><div class="k">workouts / ${memberWord(false)} / wk</div></div>
-      <div class="stat"><div class="v">${greenRate}%</div><div class="k">Safe Nights at good pace</div></div>
+      <div class="stat"><div class="v">${greenRate}%</div><div class="k">Safe Nights with on-time check-ins</div></div>
     </div>
     <div class="section-title">Weekly participation since launch</div>
     <div class="card">${chartBars(participation, labels, '#6ee7a0', 100)}</div>
@@ -434,8 +441,8 @@ function viewChapter() {
     <div class="card">${chartBars(safeNights, labels, '#f5c451')}</div>
     <div class="section-title">Projected impact this semester</div>
     <div class="card">
-      <div class="row small"><span class="muted">Alcohol-related ER transports avoided</span><b>${(ch.members / 60 * 0.6).toFixed(1)}</b></div>
-      <div class="row small" style="margin-top:8px"><span class="muted">Estimated medical cost avoided</span><b>$${fmt(ch.members / 60 * 0.6 * 3500)}</b></div>
+      <div class="row small"><span class="muted">Emergency room visits avoided</span><b>${(ch.members / 100 * 0.9).toFixed(1)}</b></div>
+      <div class="row small" style="margin-top:8px"><span class="muted">Estimated medical cost avoided</span><b>$${fmt(ch.members / 100 * 0.9 * 530)}</b></div>
       <div class="row small" style="margin-top:8px"><span class="muted">Added active minutes, chapter-wide</span><b>${fmt(active * 45 * 14)}</b></div>
       <p class="tiny muted" style="margin:10px 0 0">Illustrative estimate from demo data. Individual ${memberWord()}' data is never shown here.</p>
     </div>
@@ -455,8 +462,8 @@ function renderOnboarding() {
   let el = $('#onboard');
   if (!el) { el = document.createElement('div'); el.id = 'onboard'; document.body.appendChild(el); }
   el.innerHTML = `<div class="onboard">
-    <div class="logo">GF</div>
-    <h1>GreekFit</h1>
+    <div class="logo"><div>GF<small>UMD</small></div></div>
+    <h1>GreekFit<span style="color:#E21833">UMD</span></h1>
     <p class="lead">Wellness challenges for your house. Log workouts, steps, sleep and water, climb the leaderboard, and look out for each other on nights out. For fraternities and sororities.</p>
     <label class="field"><span>First name</span><input type="text" id="ob-name" placeholder="Your name" autocomplete="given-name"></label>
     <label class="field"><span>Your chapter</span><select id="ob-chapter">${chapterOptions()}</select></label>
@@ -570,10 +577,14 @@ document.addEventListener('click', (e) => {
     case 'del-log': state.logs = state.logs.filter((l) => l.id !== a.dataset.id); save(); render(); break;
     case 'safe-start':
       state.buddy = { name: $('#buddy-name').value.trim(), phone: $('#buddy-phone').value.trim() };
-      state.safe = { active: true, startedAt: new Date().toISOString(), drinks: [], waters: [] };
+      state.safe = { active: true, startedAt: new Date().toISOString(), checkins: [], waters: [] };
       save(); render(); toast('Safe Night started. Have fun, be smart.');
       break;
-    case 'safe-drink': state.safe.drinks.push(new Date().toISOString()); save(); render(); break;
+    case 'safe-checkin':
+      state.safe.checkins.push(new Date().toISOString()); save(); render();
+      if (state.buddy.phone) smsBuddy("Checking in: I'm good, still out with the group.");
+      else toast('Checked in. Add a buddy phone in Settings to text them.');
+      break;
     case 'safe-water':
       state.safe.waters.push(new Date().toISOString());
       state.logs.push({ id: uid(), date: new Date().toISOString(), type: 'water', value: 1 });
@@ -592,9 +603,8 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'safe-end': {
-      const p = paceStatus();
-      state.safeHistory.push({ start: state.safe.startedAt, end: new Date().toISOString(), drinks: state.safe.drinks.length, waters: state.safe.waters.length, cls: p.cls });
-      state.safe = { active: false, startedAt: null, drinks: [], waters: [] };
+      state.safeHistory.push({ start: state.safe.startedAt, end: new Date().toISOString(), checkins: state.safe.checkins.length, waters: state.safe.waters.length });
+      state.safe = { active: false, startedAt: null, checkins: [], waters: [] };
       save(); render(); toast('Glad you made it home.');
       break;
     }
