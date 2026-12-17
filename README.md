@@ -1,6 +1,6 @@
 # GreekFitUMD
 
-Wellness challenges for fraternities and sororities: log workouts, steps, sleep and water, compete house vs house, and use Safe Night to check in with a buddy and get home safe. Class prototype for BMIN305, built with the help of Claude (AI).
+Wellness challenges for fraternities and sororities: log workouts, steps, sleep and water, and compete house vs house. Class prototype for BMIN305, built with the help of Claude (AI).
 
 ## Put it online with GitHub Pages (about 10 minutes, free)
 
@@ -25,6 +25,5 @@ Change a file, then upload it again on GitHub the same way (it replaces the old 
 
 ## Before you record or share
 
-- Confirm the phone numbers in `RESOURCES` near the top of `app.js` (UMPD and NITE Ride) are still current.
 - Chapters, member counts and leaderboard scores are demo data. Edit the `CHAPTERS` list at the top of `app.js` to change them. `pinned` keeps a chapter at the top of the board.
 - Everything a user logs is stored only on their own phone.

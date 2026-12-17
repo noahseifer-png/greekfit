@@ -44,14 +44,6 @@ const memberWord = (plural = true) => (myChapter().type === 'sorority' ? (plural
 
 const WORKOUT_TYPES = ['Lift', 'Run', 'Tennis', 'Basketball', 'Cardio', 'Other'];
 
-// Edit before launch: confirm each number is current.
-const RESOURCES = [
-  { name: 'Emergency', detail: 'Police, fire, ambulance', tel: '911' },
-  { name: 'UMD Police (UMPD)', detail: 'Campus emergencies', tel: '3014053333' },
-  { name: 'NITE Ride', detail: 'Free safe ride on campus', tel: '3013146483' },
-  { name: '988 Lifeline', detail: 'Mental health crisis, call or text', tel: '988' },
-];
-
 /* ---------- Helpers ---------- */
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -86,9 +78,6 @@ function defaultState() {
   return {
     profile: null,
     logs: [],
-    safe: { active: false, startedAt: null, checkins: [], waters: [] },
-    buddy: { name: '', phone: '' },
-    safeHistory: [],
     hideInstall: false,
   };
 }
@@ -100,7 +89,8 @@ function load() {
   return defaultState();
 }
 let state = load();
-if (!Array.isArray(state.safe.checkins)) { state.safe.checkins = []; delete state.safe.drinks; }
+// Drop data saved by older versions that had Safe Night.
+['safe', 'buddy', 'safeHistory'].forEach((k) => { Reflect.deleteProperty(state, k); });
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
 let tab = 'home';
@@ -186,11 +176,10 @@ const ICONS = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   compete: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',
-  safe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
   chapter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
 };
 const TABS = [
-  ['home', 'Home'], ['log', 'Log'], ['compete', 'Compete'], ['safe', 'Safe Night'], ['chapter', 'Chapter'],
+  ['home', 'Home'], ['log', 'Log'], ['compete', 'Compete'], ['chapter', 'Chapter'],
 ];
 
 /* ---------- Rendering ---------- */
@@ -202,7 +191,6 @@ function render() {
     home: [`Hey, ${esc(state.profile.name)}`, `${esc(myChapter().name)} · week of ${startOfWeek().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`],
     log: ['Log', 'Every entry earns points for your house'],
     compete: ['Compete', 'Ranked by average points per member'],
-    safe: ['Safe Night', 'Stick together, get home safe'],
     chapter: ['Chapter', 'Wellness chair view · anonymous data only'],
   };
   const [t, s] = titles[tab];
@@ -211,7 +199,7 @@ function render() {
     <button class="avatar" data-action="settings" aria-label="Settings">${esc(state.profile.name.charAt(0).toUpperCase())}</button>`;
   $('#tabbar').innerHTML = TABS.map(([id, label]) =>
     `<button class="${tab === id ? 'active' : ''}" data-tab="${id}">${ICONS[id]}<span>${label}</span></button>`).join('');
-  const views = { home: viewHome, log: viewLog, compete: viewCompete, safe: viewSafe, chapter: viewChapter };
+  const views = { home: viewHome, log: viewLog, compete: viewCompete, chapter: viewChapter };
   $('#view').innerHTML = views[tab]();
 }
 
@@ -278,10 +266,6 @@ function viewHome() {
         ${bar((c.val / c.goal) * 100, c.cls)}
       </div>`).join('')}
 
-    <div class="card" style="border-color:rgba(245,196,81,.4)">
-      <div class="row"><div><h2>Going out tonight?</h2><div class="small muted">Start Safe Night to check in with your buddy and get home safe.</div></div></div>
-      <button class="btn gold" style="margin-top:12px" data-tab="safe">Open Safe Night</button>
-    </div>
     <p class="disclaimer">Student class prototype (BMIN305). Leaderboards use demo data. Not affiliated with or endorsed by any chapter, national organization or UMD.</p>`;
 }
 
@@ -339,67 +323,6 @@ function viewCompete() {
         <span class="pts">${fmt(b.pts, 1)}</span></li>`).join('')}</ul></div>`;
 }
 
-// Safe Night status: based on how long since the last buddy check-in.
-function checkinStatus() {
-  const s = state.safe;
-  const last = s.checkins.length ? s.checkins[s.checkins.length - 1] : s.startedAt;
-  const since = Math.round((Date.now() - new Date(last).getTime()) / 6e4);
-  const buddy = esc(state.buddy.name || 'your buddy');
-  if (since < 45) return { cls: 'green', since, title: 'All good', msg: `Checked in ${since === 0 ? 'just now' : `${since} min ago`}. Stick with your group.` };
-  if (since < 75) return { cls: 'yellow', since, title: 'Check-in due', msg: `It has been ${since} min. Send ${buddy} a quick "I'm good".` };
-  return { cls: 'red', since, title: 'Overdue check-in', msg: `No check-in for ${since} min. Text ${buddy} and find your people.` };
-}
-
-function smsBuddy(message) {
-  window.location.href = `sms:${state.buddy.phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(message)}`;
-}
-
-function viewSafe() {
-  const s = state.safe;
-  const resources = `
-    <div class="section-title">Get help fast</div>
-    <div class="card" style="padding:4px 14px"><ul class="list res">${RESOURCES.map((r) => `
-      <li><a href="tel:${r.tel}"><span><div class="name">${r.name}</div><div class="tiny muted">${r.detail}</div></span><span>Call</span></a></li>`).join('')}</ul></div>
-    <p class="small muted" style="margin:0 4px">Calling for help for a friend is always the right move.</p>`;
-  if (!s.active) {
-    const last = state.safeHistory.slice(-1)[0];
-    return `
-      <div class="card">
-        <h2>Start a Safe Night</h2>
-        <p class="small muted" style="margin:4px 0 14px">Pick a buddy, check in through the night, stay hydrated, and text your buddy when you head home. Your chapter only ever sees anonymous totals.</p>
-        <label class="field"><span>Buddy for tonight</span><input type="text" id="buddy-name" placeholder="Name" value="${esc(state.buddy.name)}"></label>
-        <label class="field"><span>Buddy's phone</span><input type="tel" id="buddy-phone" placeholder="(555) 555-5555" value="${esc(state.buddy.phone)}"></label>
-        <button class="btn" data-action="safe-start">Start Safe Night</button>
-      </div>
-      ${last ? `<div class="card"><div class="small muted">Last Safe Night</div><div class="row" style="margin-top:6px"><span>${new Date(last.start).toLocaleDateString(undefined, { weekday: 'long' })} · ${last.checkins ?? 0} check-ins, ${last.waters} waters</span><span class="chip green">Home safe</span></div></div>` : ''}
-      ${resources}`;
-  }
-  const c = checkinStatus();
-  const mins = Math.round((Date.now() - new Date(s.startedAt).getTime()) / 6e4);
-  const lastWater = s.waters.length ? new Date(s.waters[s.waters.length - 1]) : new Date(s.startedAt);
-  const nextWater = Math.max(0, 45 - Math.round((Date.now() - lastWater.getTime()) / 6e4));
-  return `
-    <div class="pace ${c.cls}">
-      <div class="small muted">Out for ${Math.floor(mins / 60)}h ${mins % 60}m · buddy: ${esc(state.buddy.name || 'not set')}</div>
-      <div class="big">${c.title}</div>
-      <div class="small">${c.msg}</div>
-    </div>
-    <div class="counter">
-      <div class="stat"><div class="v">${s.checkins.length}</div><div class="k">check-ins</div></div>
-      <div class="stat"><div class="v">${s.waters.length}</div><div class="k">waters</div></div>
-    </div>
-    <div class="btn-row">
-      <button class="btn secondary" data-action="safe-checkin">I'm good: check in</button>
-      <button class="btn" data-action="safe-water">+ Water</button>
-    </div>
-    <div class="card" style="margin-top:14px">
-      <div class="row"><span>Next water reminder</span><span class="chip ${nextWater === 0 ? 'gold' : 'green'}">${nextWater === 0 ? 'Now' : `${nextWater} min`}</span></div>
-    </div>
-    <button class="btn gold" data-action="safe-home">I'm heading home: text ${esc(state.buddy.name || 'my buddy')}</button>
-    <button class="btn secondary" data-action="safe-end">Made it home, end Safe Night</button>
-    ${resources}`;
-}
-
 function chartBars(values, labels, color, max) {
   const W = 320, H = 130, pad = 20, bw = (W - pad) / values.length;
   const m = max || Math.max(...values) * 1.15;
@@ -420,11 +343,10 @@ function viewChapter() {
   const weeks = 8;
   // Participation climbs after launch (week 1 = launch), the story for the video.
   const participation = Array.from({ length: weeks }, (_, i) => Math.round(Math.min(92, 34 + i * 6.5 + r() * 8)));
-  const safeNights = Array.from({ length: weeks }, (_, i) => Math.round(6 + i * 3.2 + r() * 5));
-  safeNights[weeks - 1] += state.safeHistory.filter((h) => inThisWeek(h.start)).length;
+  const sleep = Array.from({ length: weeks }, (_, i) => Math.round((6.0 + i * 0.12 + r() * 0.2) * 10) / 10);
   const labels = Array.from({ length: weeks }, (_, i) => (i === weeks - 1 ? 'Now' : `W${i + 1}`));
-  const greenRate = Math.round(84 + r() * 10);
-  const avgSleep = (6.3 + r() * 0.8).toFixed(1);
+  const steps = Math.round(7200 + r() * 1600);
+  const avgSleep = sleep[weeks - 1].toFixed(1);
   const workouts = (2.4 + r() * 1.2).toFixed(1);
   const active = Math.round((participation[weeks - 1] / 100) * ch.members);
   return `
@@ -433,17 +355,17 @@ function viewChapter() {
       <div class="stat"><div class="v">${participation[weeks - 1]}%</div><div class="k">participation</div></div>
       <div class="stat"><div class="v">${avgSleep}<span class="small muted"> hrs</span></div><div class="k">avg sleep</div></div>
       <div class="stat"><div class="v">${workouts}</div><div class="k">workouts / ${memberWord(false)} / wk</div></div>
-      <div class="stat"><div class="v">${greenRate}%</div><div class="k">Safe Nights with on-time check-ins</div></div>
+      <div class="stat"><div class="v">${fmt(steps)}</div><div class="k">avg steps / day</div></div>
     </div>
     <div class="section-title">Weekly participation since launch</div>
     <div class="card">${chartBars(participation, labels, '#6ee7a0', 100)}</div>
-    <div class="section-title">Safe Night sessions per week</div>
-    <div class="card">${chartBars(safeNights, labels, '#f5c451')}</div>
+    <div class="section-title">Average hours of sleep per night</div>
+    <div class="card">${chartBars(sleep, labels, '#f5c451', 9)}</div>
     <div class="section-title">Projected impact this semester</div>
     <div class="card">
-      <div class="row small"><span class="muted">Emergency room visits avoided</span><b>${(ch.members / 100 * 0.9).toFixed(1)}</b></div>
-      <div class="row small" style="margin-top:8px"><span class="muted">Estimated medical cost avoided</span><b>$${fmt(ch.members / 100 * 0.9 * 530)}</b></div>
-      <div class="row small" style="margin-top:8px"><span class="muted">Added active minutes, chapter-wide</span><b>${fmt(active * 45 * 14)}</b></div>
+      <div class="row small"><span class="muted">Added active minutes, chapter-wide</span><b>${fmt(active * 45 * 14)}</b></div>
+      <div class="row small" style="margin-top:8px"><span class="muted">Extra hours of sleep, chapter-wide</span><b>${fmt(active * 0.3 * 7 * 14)}</b></div>
+      <div class="row small" style="margin-top:8px"><span class="muted">Wellness chair hours saved</span><b>${fmt(1.5 * 14)}</b></div>
       <p class="tiny muted" style="margin:10px 0 0">Illustrative estimate from demo data. Individual ${memberWord()}' data is never shown here.</p>
     </div>
     <button class="btn secondary" data-action="export">Send report to nationals</button>`;
@@ -464,7 +386,7 @@ function renderOnboarding() {
   el.innerHTML = `<div class="onboard">
     <div class="logo"><div>GF<small>UMD</small></div></div>
     <h1>GreekFit<span style="color:#E21833">UMD</span></h1>
-    <p class="lead">Wellness challenges for your house. Log workouts, steps, sleep and water, climb the leaderboard, and look out for each other on nights out. For fraternities and sororities.</p>
+    <p class="lead">Wellness challenges for your house. Log workouts, steps, sleep and water, and climb the leaderboard with your house. For fraternities and sororities.</p>
     <label class="field"><span>First name</span><input type="text" id="ob-name" placeholder="Your name" autocomplete="given-name"></label>
     <label class="field"><span>Your chapter</span><select id="ob-chapter">${chapterOptions()}</select></label>
     <label class="check"><input type="checkbox" id="ob-sample" checked> Load a sample week so the app isn't empty</label>
@@ -498,8 +420,6 @@ function settingsSheet() {
   openSheet(`<h2>Settings</h2>
     <label class="field"><span>First name</span><input type="text" id="set-name" value="${esc(state.profile.name)}"></label>
     <label class="field"><span>Chapter</span><select id="set-chapter">${chapterOptions(state.profile.chapterId)}</select></label>
-    <label class="field"><span>Safe Night buddy</span><input type="text" id="set-buddy" value="${esc(state.buddy.name)}" placeholder="Name"></label>
-    <label class="field"><span>Buddy's phone</span><input type="tel" id="set-phone" value="${esc(state.buddy.phone)}" placeholder="(555) 555-5555"></label>
     <button class="btn" data-action="save-settings">Save</button>
     <button class="btn danger" data-action="reset">Reset all data</button>`);
 }
@@ -515,7 +435,10 @@ function addLog(type, value, sub) {
   const before = houseRank();
   state.logs.push(log); save();
   const after = houseRank();
-  toast(after < before ? `+${fmt(pointsFor(log), 1)} pts · your house moved up to #${after}!` : `+${fmt(pointsFor(log), 1)} pts for ${myChapter().name}`);
+  const pts = `+${fmt(pointsFor(log), 1)} pts`;
+  if (after < before) toast(`${pts} · your house moved up to #${after}!`);
+  else if (type === 'water') toast(`${pts}. Hydrated legend.`);
+  else toast(`${pts} for ${myChapter().name}`);
 }
 
 /* ---------- Events ---------- */
@@ -547,7 +470,6 @@ document.addEventListener('click', (e) => {
       const name = $('#set-name').value.trim();
       if (name) state.profile.name = name;
       state.profile.chapterId = $('#set-chapter').value;
-      state.buddy = { name: $('#set-buddy').value.trim(), phone: $('#set-phone').value.trim() };
       save(); closeSheet(); render(); toast('Saved');
       break;
     }
@@ -575,39 +497,6 @@ document.addEventListener('click', (e) => {
     }
     case 'log-water': addLog('water', 1); render(); break;
     case 'del-log': state.logs = state.logs.filter((l) => l.id !== a.dataset.id); save(); render(); break;
-    case 'safe-start':
-      state.buddy = { name: $('#buddy-name').value.trim(), phone: $('#buddy-phone').value.trim() };
-      state.safe = { active: true, startedAt: new Date().toISOString(), checkins: [], waters: [] };
-      save(); render(); toast('Safe Night started. Have fun, be smart.');
-      break;
-    case 'safe-checkin':
-      state.safe.checkins.push(new Date().toISOString()); save(); render();
-      if (state.buddy.phone) smsBuddy("Checking in: I'm good, still out with the group.");
-      else toast('Checked in. Add a buddy phone in Settings to text them.');
-      break;
-    case 'safe-water':
-      state.safe.waters.push(new Date().toISOString());
-      state.logs.push({ id: uid(), date: new Date().toISOString(), type: 'water', value: 1 });
-      save(); render(); toast('+0.5 pts. Hydrated legend.');
-      break;
-    case 'safe-home': {
-      const send = (extra) => {
-        const body = encodeURIComponent(`Heading home now, I'll text you when I'm back.${extra}`);
-        window.location.href = `sms:${state.buddy.phone.replace(/[^\d+]/g, '')}?&body=${body}`;
-      };
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (p) => send(` My location: https://maps.google.com/?q=${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`),
-          () => send(''), { timeout: 5000 });
-      } else send('');
-      break;
-    }
-    case 'safe-end': {
-      state.safeHistory.push({ start: state.safe.startedAt, end: new Date().toISOString(), checkins: state.safe.checkins.length, waters: state.safe.waters.length });
-      state.safe = { active: false, startedAt: null, checkins: [], waters: [] };
-      save(); render(); toast('Glad you made it home.');
-      break;
-    }
     case 'export': toast('Anonymous report sent (demo)'); break;
     case 'hide-install': state.hideInstall = true; save(); render(); break;
     case 'install':
@@ -619,8 +508,6 @@ document.addEventListener('click', (e) => {
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; if (state.profile && tab === 'home') render(); });
 
-// Keep Safe Night timers fresh while the screen is open.
-setInterval(() => { if (state.profile && tab === 'safe' && state.safe.active && $('#sheet').hidden) render(); }, 30000);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
